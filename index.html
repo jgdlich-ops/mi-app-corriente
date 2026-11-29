@@ -80,7 +80,7 @@
         .fila-dia:last-child { border-bottom: none; }
 
         .celda-dia {
-            width: 35px; /* Reducido un poco para dar más espacio */
+            width: 35px;
             padding: 8px 2px;
             font-weight: bold;
             font-size: 0.6rem;
@@ -98,7 +98,7 @@
             display: flex;
             flex-wrap: nowrap;
             padding: 2px;
-            gap: 1px; /* Reducido para que quepan mejor */
+            gap: 1px;
         }
 
         .bloque-agrupado {
@@ -110,7 +110,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 0.45rem; /* Letra más pequeña para que quepa el rango */
+            font-size: 0.45rem;
             text-align: center;
             overflow: hidden;
         }
@@ -404,18 +404,15 @@
             return `${year}-${month}-${day}`;
         }
 
-        // Nueva función para formatear rango de hora (ej. 12-6AM)
         function formatearRangoHora(inicio, fin) {
             let hInicio = inicio;
             let hFin = fin === 24 ? 0 : fin;
             let sufijoInicio = hInicio >= 12 && hInicio !== 24 ? 'PM' : 'AM';
             let sufijoFin = hFin >= 12 && hFin !== 0 && hFin !== 24 ? 'PM' : 'AM';
 
-            // Convertir a formato 12h
             let hInicio12 = hInicio % 12 === 0 ? 12 : hInicio % 12;
             let hFin12 = hFin % 12 === 0 ? 12 : hFin % 12;
 
-            // Simplificamos si ambos son AM o PM
             if (sufijoInicio === sufijoFin) {
                 return `${hInicio12}-${hFin12}${sufijoInicio}`;
             } else {
@@ -521,7 +518,6 @@
                         iconosHTML = '';
                     }
 
-                    // Usamos la nueva función para mostrar el rango
                     const textoRango = formatearRangoHora(bloque.inicio, bloque.fin);
 
                     bloquesHTML += `
@@ -652,6 +648,7 @@
             alert("¡Datos guardados!");
             generarTablaSemanal(); 
             togglePanel('panel-editor'); 
+            setTimeout(enviarEventosAlServiceWorker, 1000);
         }
 
         function restablecerDatos() {
@@ -691,6 +688,7 @@
                     alert("Datos importados.");
                     generarTablaSemanal();
                     togglePanel('panel-editor');
+                    setTimeout(enviarEventosAlServiceWorker, 1000);
                 } catch (err) {
                     alert("Error al leer el archivo JSON.");
                 }
@@ -699,39 +697,6 @@
         }
 
         // --- NOTIFICACIONES ---
-        function verificarNotificaciones() {
-            const ahora = new Date();
-            const diaSemana = obtenerDiaSemana(ahora);
-            const fechaStr = formatearFecha(ahora);
-            const horaActual = ahora.getHours();
-            const minutoActual = ahora.getMinutes();
-
-            const estadoAhora = obtenerEstadoHora(fechaStr, diaSemana, horaActual);
-            const estadoSiguiente = obtenerEstadoHora(fechaStr, diaSemana, (horaActual + 1) % 24);
-
-            const tieneTulipan = (estado) => estado === 'tulipan' || estado === 'superpuesto';
-            const tieneBuenaVista = (estado) => estado === 'buenavista' || estado === 'superpuesto';
-
-            // 10 minutos antes
-            if (configNotif.anticipada && minutoActual === (60 - configNotif.minutos)) {
-                const tAhora = tieneTulipan(estadoAhora), tSig = tieneTulipan(estadoSiguiente);
-                const bAhora = tieneBuenaVista(estadoAhora), bSig = tieneBuenaVista(estadoSiguiente);
-
-                if (tAhora !== tSig) enviarNotificacion(tAhora ? `Se va a ir Tulipán en ${configNotif.minutos} min.` : `Va a venir Tulipán en ${configNotif.minutos} min.`);
-                if (bAhora !== bSig) enviarNotificacion(bAhora ? `Se va a ir Buena Vista en ${configNotif.minutos} min.` : `Va a venir Buena Vista en ${configNotif.minutos} min.`);
-            }
-
-            // Hora exacta
-            if (configNotif.exacta && minutoActual === 0) {
-                const estadoAnterior = obtenerEstadoHora(fechaStr, diaSemana, (horaActual - 1 + 24) % 24);
-                const tAnt = tieneTulipan(estadoAnterior), tAct = tieneTulipan(estadoAhora);
-                const bAnt = tieneBuenaVista(estadoAnterior), bAct = tieneBuenaVista(estadoAhora);
-
-                if (tAnt !== tAct) enviarNotificacion(tAnt ? `Se fue Tulipán.` : `Vino Tulipán.`);
-                if (bAnt !== bAct) enviarNotificacion(bAnt ? `Se fue Buena Vista.` : `Vino Buena Vista.`);
-            }
-        }
-
         function obtenerEstadoHora(fechaStr, diaSemana, hora) {
             let baseServicio = false;
             if (tablaBase[diaSemana]) {
@@ -749,11 +714,6 @@
             else if (baseServicio && !rotacionServicio) return 'tulipan';
             else if (!baseServicio && rotacionServicio) return 'buenavista';
             else return 'sin';
-        }
-
-        function enviarNotificacion(mensaje) {
-            if (!("Notification" in window) || Notification.permission !== "granted") return;
-            new Notification("Estado de Corriente", { body: mensaje });
         }
 
         function guardarNotificaciones() {
@@ -774,6 +734,56 @@
                 });
             }
             togglePanel('panel-notif');
+            setTimeout(enviarEventosAlServiceWorker, 1000);
+        }
+
+        // --- LÓGICA DE PROGRAMACIÓN DE NOTIFICACIONES OFFLINE ---
+        function enviarEventosAlServiceWorker() {
+            if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+
+            const ahora = new Date();
+            const diaSemana = obtenerDiaSemana(ahora);
+            const fechaStr = formatearFecha(ahora);
+            const eventos = [];
+
+            let estadoAnterior = null;
+            for (let h = 0; h < 24; h++) {
+                const estadoActual = obtenerEstadoHora(fechaStr, diaSemana, h);
+                
+                if (estadoAnterior !== null && estadoActual !== estadoAnterior) {
+                    const tieneTulipanAnt = (estadoAnterior === 'tulipan' || estadoAnterior === 'superpuesto');
+                    const tieneTulipanAct = (estadoActual === 'tulipan' || estadoActual === 'superpuesto');
+                    const tieneBuenaVistaAnt = (estadoAnterior === 'buenavista' || estadoAnterior === 'superpuesto');
+                    const tieneBuenaVistaAct = (estadoActual === 'buenavista' || estadoActual === 'superpuesto');
+
+                    const fechaCambio = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), h, 0, 0);
+
+                    let msgExacto = "";
+                    let msgAnticipado = "";
+
+                    if (tieneTulipanAnt && !tieneTulipanAct) { msgExacto += "Se fue Tulipán. "; msgAnticipado += "Se va a ir Tulipán. "; }
+                    if (!tieneTulipanAnt && tieneTulipanAct) { msgExacto += "Vino Tulipán. "; msgAnticipado += "Va a venir Tulipán. "; }
+                    if (tieneBuenaVistaAnt && !tieneBuenaVistaAct) { msgExacto += "Se fue Buena Vista. "; msgAnticipado += "Se va a ir Buena Vista. "; }
+                    if (!tieneBuenaVistaAnt && tieneBuenaVistaAct) { msgExacto += "Vino Buena Vista. "; msgAnticipado += "Va a venir Buena Vista. "; }
+
+                    if (msgExacto.trim() !== "") {
+                        eventos.push({
+                            fechaHora: fechaCambio.toISOString(),
+                            mensajeExacto: msgExacto.trim(),
+                            mensajeAnticipado: msgAnticipado.trim()
+                        });
+                    }
+                }
+                estadoAnterior = estadoActual;
+            }
+
+            if (navigator.serviceWorker.controller) {
+                navigator.serviceWorker.controller.postMessage({
+                    type: 'PROGRAMAR_NOTIFICACIONES',
+                    eventos: eventos,
+                    config: configNotif
+                });
+            }
         }
 
         // --- INICIALIZACIÓN ---
@@ -783,15 +793,22 @@
         
         generarTablaSemanal();
         document.getElementById('fecha-actual').innerText = `Hoy: ${obtenerDiaSemana(fechaActual)}, ${fechaActual.getDate()}/${fechaActual.getMonth()+1}/${fechaActual.getFullYear()}`;
-        
-        setInterval(verificarNotificaciones, 60000);
 
-        // --- REGISTRO DEL SERVICE WORKER ---
+        // Registrar el Service Worker
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js', { scope: './' })
                     .then(registration => {
                         console.log('ServiceWorker registrado con éxito:', registration.scope);
+                        // Esperar un momento a que el SW tome el control y enviar eventos
+                        setTimeout(() => {
+                            if (navigator.serviceWorker.controller) {
+                                enviarEventosAlServiceWorker();
+                            } else {
+                                // Si aún no toma el control, esperar al evento controllerchange
+                                navigator.serviceWorker.addEventListener('controllerchange', enviarEventosAlServiceWorker);
+                            }
+                        }, 2000);
                     })
                     .catch(error => {
                         console.log('Error al registrar el ServiceWorker:', error);
