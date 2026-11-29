@@ -2,7 +2,7 @@
   "name": "Horario de Corriente",
   "short_name": "Corriente",
   "description": "Consulta los horarios de servicio eléctrico de Tulipán y Buena Vista.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#121212",
   "theme_color": "#1e1e1e",
