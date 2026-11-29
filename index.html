@@ -80,10 +80,10 @@
         .fila-dia:last-child { border-bottom: none; }
 
         .celda-dia {
-            width: 40px;
+            width: 35px; /* Reducido un poco para dar más espacio */
             padding: 8px 2px;
             font-weight: bold;
-            font-size: 0.65rem;
+            font-size: 0.6rem;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -98,19 +98,19 @@
             display: flex;
             flex-wrap: nowrap;
             padding: 2px;
-            gap: 2px;
+            gap: 1px; /* Reducido para que quepan mejor */
         }
 
         .bloque-agrupado {
             flex: 1;
             min-width: 0; 
-            padding: 3px 1px;
+            padding: 2px 1px;
             border-radius: 4px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 0.5rem;
+            font-size: 0.45rem; /* Letra más pequeña para que quepa el rango */
             text-align: center;
             overflow: hidden;
         }
@@ -127,8 +127,8 @@
         .bloque-iconos { 
             display: flex; 
             gap: 1px; 
-            font-size: 0.65rem; 
-            height: 0.9rem;
+            font-size: 0.6rem; 
+            height: 0.8rem;
             align-items: center;
         }
 
@@ -404,11 +404,23 @@
             return `${year}-${month}-${day}`;
         }
 
-        function formatearHoraAMPM(hora24) {
-            if (hora24 === 24 || hora24 === 0) return "12:00 AM";
-            if (hora24 === 12) return "12:00 PM";
-            if (hora24 > 12) return `${hora24 - 12}:00 PM`;
-            return `${hora24}:00 AM`;
+        // Nueva función para formatear rango de hora (ej. 12-6AM)
+        function formatearRangoHora(inicio, fin) {
+            let hInicio = inicio;
+            let hFin = fin === 24 ? 0 : fin;
+            let sufijoInicio = hInicio >= 12 && hInicio !== 24 ? 'PM' : 'AM';
+            let sufijoFin = hFin >= 12 && hFin !== 0 && hFin !== 24 ? 'PM' : 'AM';
+
+            // Convertir a formato 12h
+            let hInicio12 = hInicio % 12 === 0 ? 12 : hInicio % 12;
+            let hFin12 = hFin % 12 === 0 ? 12 : hFin % 12;
+
+            // Simplificamos si ambos son AM o PM
+            if (sufijoInicio === sufijoFin) {
+                return `${hInicio12}-${hFin12}${sufijoInicio}`;
+            } else {
+                return `${hInicio12}${sufijoInicio}-${hFin12}${sufijoFin}`;
+            }
         }
 
         function obtenerLunesDeSemana(fechaBase, offset) {
@@ -509,12 +521,12 @@
                         iconosHTML = '';
                     }
 
-                    // Solo mostramos la hora de inicio, sin guiones
-                    const horaInicio = formatearHoraAMPM(bloque.inicio);
+                    // Usamos la nueva función para mostrar el rango
+                    const textoRango = formatearRangoHora(bloque.inicio, bloque.fin);
 
                     bloquesHTML += `
                         <div class="bloque-agrupado ${claseFondo}">
-                            <div class="bloque-hora-texto">${horaInicio}</div>
+                            <div class="bloque-hora-texto">${textoRango}</div>
                             <div class="bloque-iconos">${iconosHTML}</div>
                         </div>
                     `;
@@ -522,7 +534,7 @@
 
                 const filaHTML = `
                     <div class="fila-dia">
-                        <div class="celda-dia">${diaSemana.substring(0,3)}<br><span style="font-size:0.6rem; color:#aaa;">${diaActual.getDate()}/${diaActual.getMonth()+1}</span></div>
+                        <div class="celda-dia">${diaSemana.substring(0,3)}<br><span style="font-size:0.55rem; color:#aaa;">${diaActual.getDate()}/${diaActual.getMonth()+1}</span></div>
                         <div class="celda-bloques">${bloquesHTML}</div>
                     </div>
                 `;
@@ -561,7 +573,7 @@
                 const item = document.createElement('div');
                 item.className = 'item-bloque';
                 item.innerHTML = `
-                    <span>${formatearHoraAMPM(bloque.inicio)} - ${formatearHoraAMPM(bloque.fin)} (${bloque.servicio ? 'Sí' : 'No'})</span>
+                    <span>${formatearRangoHora(bloque.inicio, bloque.fin)} (${bloque.servicio ? 'Sí' : 'No'})</span>
                     <button onclick="eliminarBloqueBase('${dia}', ${index})">X</button>
                 `;
                 lista.appendChild(item);
@@ -601,7 +613,7 @@
                 const item = document.createElement('div');
                 item.className = 'item-bloque';
                 item.innerHTML = `
-                    <span>${formatearHoraAMPM(bloque.inicio)} - ${formatearHoraAMPM(bloque.fin)} (${bloque.servicio ? 'Sí' : 'No'})</span>
+                    <span>${formatearRangoHora(bloque.inicio, bloque.fin)} (${bloque.servicio ? 'Sí' : 'No'})</span>
                     <button onclick="eliminarBloqueRotacion('${fecha}', ${index})">X</button>
                 `;
                 lista.appendChild(item);
@@ -774,7 +786,7 @@
         
         setInterval(verificarNotificaciones, 60000);
 
-        // --- REGISTRO DEL SERVICE WORKER (PARA QUE SE PUEDA INSTALAR) ---
+        // --- REGISTRO DEL SERVICE WORKER ---
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js', { scope: './' })
